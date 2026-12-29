@@ -173,7 +173,7 @@ export function buildSite(scene, world, ground, route, m, lighting) {
   let pool,play;
 
   function register(g,f,kind,point){
-    g.userData={feature:f,kind,anchor:new T.Vector3(...point)};
+    g.userData={...g.userData,feature:f,kind,anchor:new T.Vector3(...point)};
     picks.push(g);
     groups[kind==='Concept'?'concept':'existing'].add(g);
   }

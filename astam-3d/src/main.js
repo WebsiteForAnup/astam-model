@@ -485,6 +485,9 @@ async function launch(){
   alternatives('Lower terrace',[
     ['Event lawn','earth',{access:'events'},!world.farm],['Tractor tracks','farm',{access:'farm'},world.farm]
   ]);
+  alternatives('Bath views',[
+    ['West tub','bath-west',{},false],['East tub','bath-east',{},false]
+  ]);
   alternatives('Site views',[
     ['Night lighting','night',{},false],['Pool deck','pool',{},false]
   ]);
@@ -712,7 +715,7 @@ async function launch(){
       walkPitch=T.MathUtils.clamp(walkPitch+dy*.0045,-.65,1.09);
     }else{
       yaw-=dx*.006;
-      pitch=T.MathUtils.clamp(pitch+dy*.005,.17,1.48);
+      pitch=T.MathUtils.clamp(pitch+dy*.005,distance===0?-1.4:.17,1.48);
     }
   };
   canvas.onpointerup=e=>{
@@ -812,7 +815,10 @@ async function launch(){
       lookGoal.copy(target);
       const horizontal=distance*Math.cos(pitch);
       cameraGoal.set(target.x+horizontal*Math.sin(yaw),target.y+distance*Math.sin(pitch),target.z+horizontal*Math.cos(yaw));
-      cameraGoal.y=Math.max(cameraGoal.y,ground.floor(cameraGoal.x,cameraGoal.z)+2.5);
+      if(distance===0){
+        // Rotate around the seated eye until the user zooms back to the site.
+        lookGoal.add(new T.Vector3(-Math.sin(yaw),-Math.tan(pitch),-Math.cos(yaw)));
+      }else cameraGoal.y=Math.max(cameraGoal.y,ground.floor(cameraGoal.x,cameraGoal.z)+2.5);
       character.object.visible=contact.visible=mode==='site';
     }
     const entering=mode==='walk'&&!character.object.visible&&camera.position.distanceToSquared(cameraGoal)>1.5;
@@ -845,7 +851,14 @@ async function launch(){
   }
   function openView(){
     const hash=location.hash;
-    if(hash==='#farm'&&world.farm){
+    if(hash==='#bath-west'||hash==='#bath-east'){
+      showMode('site');select(null);
+      groups.concept.visible=byId('concept').checked=true;
+      const seats=site.picks.find(g=>g.userData.bathSeats).userData.bathSeats;
+      target.set(...seats[hash==='#bath-west'?0:1]);
+      yaw=.47;pitch=-Math.atan(.15);distance=0;
+      cameraFrame(0);
+    }else if(hash==='#farm'&&world.farm){
       groups.concept.visible=byId('concept').checked=true;
       showMode('site');setEarth(true);target.set(-28,site.level-5,-11);
       pitch=1.36;yaw=-1.1;distance=compact()?113:99;cameraFrame(0);

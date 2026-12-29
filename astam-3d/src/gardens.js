@@ -171,7 +171,7 @@ function bathCourt(b,m,ground,planters){
     const level=Math.max(...rim.map(p=>ground.floor(...p)))+.12;
     stoneBase(b,m.stone,rim,ground.floor,level-.035);
     b.box(m.deck,x,level-.027,z,3.3,.1,6.86);
-    const side=x<-25?1:-1;
+    (b.group.userData.bathSeats??=[]).push([x,level+1,z-1.2]);
     // Sweep the flared stone shell and rolled lip around an ellipse.
     const profile=[[.72,.37,.024],[.78,.42,.065],[.96,.545,.59],
       [.958,.544,.625],[.94,.525,.64],[.89,.475,.64],[.875,.46,.62],[.84,.43,.51]];
@@ -192,33 +192,32 @@ function bathCourt(b,m,ground,planters){
       for(let k=0;k<35;k++)b.box(m.beam,x+edge*1.61,level+1.32,z-3.2+k*.16,.045,2.64,.055);
     }
     // Closed sliding door on the porch, with overlapping jambs.
-    panel(-side*.51,2.2,2.1,.14,2.55);
-    panel(side*1.02,2.29,1.18,.1,2.55);
-    b.box(m.brass,x+side*.61,level+1.08,z+2.36,.04,.39,.055);
-    panel(0,-3.2,3.1,.12,.99);
-    panel(.69,-3.2,1.72,.12,2.65);
-    // Deep vertical fins aim the seated view toward the northwest ridge.
-    for(let k=0;k<=8;k++)panel(-1.35+k*.22,-2.84,.035,1.03,2.65,0,Math.PI/6);
-    panel(.97,-2.48,1.18,.12,2.65);
-    panel(-1.36,-2.48,.38,.12,2.65);
-    panel(0,-2.48,3.1,.12,.94);
+    panel(-.51,2.2,2.1,.14,2.55);
+    panel(1.02,2.29,1.18,.1,2.55);
+    b.box(m.brass,x+.61,level+1.08,z+2.36,.04,.39,.055);
+    // Offset reveals leave one unobstructed ridge window.
+    panel(0,-3.2,3.1,.12,1.24);
+    panel(.56,-3.2,1.98,.12,2.65);
+    panel(0,-3.2,3.1,.12,.83,1.82);
+    panel(.73,-1.98,1.64,.12,2.65);
+    panel(-1.22,-1.98,.66,.12,2.65);
+    panel(0,-1.98,3.1,.12,1.05);
+    panel(0,-1.98,3.1,.12,1.41,1.24);
     panel(0,-2.55,3.1,1.56,.12,2.62);
-    for(let k=0;k<12;k++){
-      b.box(m.timber,x-.54,level+1.085+k*.144,z-2.84,1.9,.022,.9,0,.17);
-    }
+    panel(-.66,-.23,1.75,.1,2.15);
     // A narrow eave on the uphill side screens steep downward views.
     panel(1.25,-.5,.65,5.55,.1,2.63);
-    const pipe=(dz,h)=>[x-.46,level+h,z-dz-.96];
+    const pipe=(dz,h)=>[x-.18,level+h,z-dz-.96];
     for(const [a,h,c,k,r] of [[-2.98,.03,-2.98,2.31,.026],[-2.98,2.31,-2.15,2.31,.026],
       [-2.15,2.31,-2.15,2.2,.024],[-2.98,1.1,-2.87,1.1,.072],
       [-.55,.03,-.55,.81,.033],[-.55,.81,-.01,.81,.027],[-.01,.76,-.01,.81,.027]]){
       b.rod(m.brass,pipe(a,h),pipe(c,k),r);
     }
     b.rod(m.brass,pipe(-2.15,2.17),pipe(-2.15,2.21),.205,.205,32);
-    for(const dz of [.36,1.26])b.box(m.stone,x+1.12,level+.22,z+dz,.43,.4,.16);
-    b.box(m.tile,x+1.12,level+.46,z+.81,.52,.09,1.32);
-    planters.push([x-side*1.15,level,z+2.85,1.35],[x+1.07,level,z-2,1.22]);
-    lantern(b,m,x-side*.56,level,z+2.78,.83);
+    for(const dz of [.36,1.26])b.box(m.stone,x-1.12,level+.22,z+dz,.43,.4,.16);
+    b.box(m.tile,x-1.12,level+.46,z+.81,.52,.09,1.32);
+    planters.push([x-1.15,level,z+2.85,1.35],[x+1.19,level,z-1.46,.8]);
+    lantern(b,m,x-.56,level,z+2.78,.83);
   }
 }
 
