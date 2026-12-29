@@ -122,7 +122,7 @@ export function resortMaterials(images) {
   const bath=new T.MeshPhysicalMaterial({color:0x194c4d,roughness:.165,clearcoat:1,envMapIntensity:1.21});
   return {
     images,deck,tile,pane,bath,weave,
-    laurel:surface(0x395730),sprout:surface(0x789344),
+    lawn:surface(0xb3cc85,'grass_ground',3),laurel:surface(0x395730),sprout:surface(0x789344),
     blossom:surface(0xe04142),marigold:surface(0xffac1c),cream:surface(0xffecc6),
     shutter:surface(0x598b85,'white_plaster_02',1.44,.64,.33),
     copper:new T.MeshStandardMaterial({color:0x956647,metalness:.57,roughness:.47,side:T.DoubleSide}),

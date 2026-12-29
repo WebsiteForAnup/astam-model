@@ -15,6 +15,7 @@
     <symbol id="layers" viewBox="0 0 24 24"><path d="m2.5 8 9.5-5 9.5 5-9.5 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
     <symbol id="mountain" viewBox="0 0 24 24"><path d="M1.5 19 8 7l3 5 4.5-9 7 16zM13 8l2.4 1.7L18 8M6 11l2 1 1.4-2"/></symbol>
     <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
     <symbol id="sunset" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14.5a6 6 0 0 1 12 0M12 2v3M4 7l2.3 2.3M20 7l-2.3 2.3"/></symbol>
     <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
     <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
@@ -39,7 +40,7 @@
         <div><h1>Astam</h1><p>POKHARA, NEPAL</p></div>
       </div>
       <nav class="views" aria-label="Camera view">
-        <button data-mode="walk" aria-pressed="true"><svg><use href="#walk-icon"/></svg>Walk</button>
+        <button data-mode="walk" aria-pressed="true"><svg><use href="#walk-icon"/></svg><span id="pace">Walk</span></button>
         <button data-mode="site" aria-pressed="false"><svg><use href="#layers"/></svg>Site</button>
         <button data-mode="region" aria-pressed="false"><svg><use href="#mountain"/></svg>Region</button>
       </nav>
@@ -54,8 +55,8 @@
     <aside class="source panel" id="info-panel" hidden>
       <button class="clear" id="close-info" aria-label="Close information"><svg><use href="#close"/></svg></button>
       <h2>Explore Astam</h2>
-      <p>Walk with W and S. Turn with A and D. Hold Shift to jog, drag to look around and scroll to change camera distance. Press V for first person, H to hide the controls or P to save a photo.</p>
-      <p>In Site and Region, drag to orbit and scroll to zoom. Select a building or choose a destination in Places.</p>
+      <p>Click Walk again to switch between walking and running. Move with W and S. Turn with A and D. Hold Shift to run, including during a guided walk. You can also toggle Run during the tour. Drag to look around and scroll to change camera distance. Press V for first person, H to hide the controls or P to save a photo.</p>
+      <p>Use the sun button to cycle through golden hour, night and daylight. In Site and Region, drag to orbit and scroll to zoom. Select a building or choose a destination in Places.</p>
       <p>Choose a building in Places, then walk straight ahead or press E to enter. The camera switches to eye level indoors. Walk up the stairs or use R to change floors. E takes you outside.</p>
       <h3>Terrain &amp; assumptions</h3>
       <div id="source-text"></div>
@@ -63,17 +64,27 @@
     <aside class="sheet panel" id="site-panel" hidden>
       <button class="clear" id="close-sheet" aria-label="Close places"><svg><use href="#close"/></svg></button>
       <h2>Places</h2>
-      <div class="sections" aria-label="Choose destinations">
-        <button id="buildings-tab" aria-pressed="true">Buildings</button>
+      <div class="sections" aria-label="Browse places">
+        <button id="views-tab" aria-pressed="true">Views</button>
+        <button id="buildings-tab" aria-pressed="false">Buildings</button>
         <button id="proposals-tab" aria-pressed="false">Proposals</button>
       </div>
-      <div class="study-links"><button data-study="fields">Field terraces ↗</button><button data-study="road">Road &amp; parking ↗</button></div>
-      <button id="village-view"><svg><use href="#layers"/></svg>View neighborhood <span>↗</span></button>
-      <div id="buildings-list" class="stops" aria-label="Walkable buildings"></div>
+      <div class="place-filters">
+        <input type="search" id="place-search" placeholder="Find a place or view" aria-label="Filter places">
+        <select id="place-kind" aria-label="Filter by category"></select>
+      </div>
+      <div id="view-list"></div>
+      <p id="no-places" hidden>No matches. Try another name or category.</p>
+      <div hidden id="buildings-list" class="stops" aria-label="Walkable buildings"></div>
       <div hidden id="stops" class="stops" aria-label="Proposed areas"></div>
+      <div id="studies">
+        <div class="study-links"><button data-study="fields">Field terraces ↗</button><button data-study="road">Road &amp; parking ↗</button></div>
+        <button id="village-view"><svg><use href="#layers"/></svg>View neighborhood <span>↗</span></button>
+      </div>
       <div class="layers">
         <label><input id="existing" type="checkbox" checked> Mapped structures</label>
         <label><input id="concept" type="checkbox" checked> Proposed areas</label>
+        <label><input id="earth" type="checkbox"> Natural earth terraces below pool</label>
         <label><input id="neighborhood" type="checkbox" checked> Neighborhood</label>
         <label class="estimates"><input id="satellite" type="checkbox" checked> Satellite-only estimates</label>
         <label><input id="trail" type="checkbox" checked> Concept path</label>
@@ -123,9 +134,11 @@
       <button id="door"><kbd>E</kbd><span></span></button>
       <button id="floor" hidden><kbd>R</kbd><span></span></button>
     </div>
+    <div id="farm-key" hidden>Tractor study · T Lower lane · F1 West · F2 Garden · F3 South<br>Concept only · Grades and turning space unverified</div>
     <div class="actions">
       <button id="pov" class="small" title="First person (V)" aria-label="First person" aria-pressed="false"><svg><use href="#eye"/></svg></button>
       <button id="places" aria-label="Places" aria-expanded="false"><svg><use href="#pin"/></svg>Places</button>
+      <button id="run" hidden title="Run during the guided walk (hold Shift)">Run</button>
       <button id="tour"><svg><use href="#tour-icon"/></svg><span>Guided walk</span></button>
     </div>
     <div id="touch" class="touch" hidden aria-label="Walk controls">

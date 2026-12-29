@@ -252,7 +252,7 @@ function campfire(b,m,ring,x,y,z){
 
 // Check the highest point of the triangulated terrain under a whole footprint.
 // Extrema lie at ring vertices, interior grid nodes or triangle-edge crossings.
-function foundation(ring,ground){
+export function foundation(ring,ground){
   const {step,minX,minZ}=ground.local;
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
   let high=Math.max(...ring.map(p=>ground.floor(...p)));

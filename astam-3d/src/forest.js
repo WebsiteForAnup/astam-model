@@ -439,7 +439,7 @@ export async function forest(scene,renderer,world,ground,site) {
   }
   const plots=forestSites(world,ground,site);
   // A pair of small shade trees frames the play area without closing the view.
-  for(const [x,z,h,type] of shadeTrees){
+  for(const [x,z,h,type] of world.fan?[]:shadeTrees){
     const {branches,leaves,leafSource,barkSource,spec}=kinds[type];
     const leaf=new T.MeshLambertMaterial({map:leafSource.map,side:T.DoubleSide,alphaTest:.4,
       color:spec.leafTint,emissive:0x283619,emissiveMap:leafSource.map});

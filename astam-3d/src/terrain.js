@@ -266,15 +266,15 @@ export function lightWorld(scene, sky, renderer) {
   scene.add(sun,sun.target,fill);
   const direction=new T.Vector3();
   let skyFill=.72,outsideExposure=1;
-  function setLight(dusk){
-    sky.update(dusk);
+  function setLight(dusk,night=false){
+    sky.update(dusk,night);
     direction.copy(sky.sunDir);
     direction.normalize();
-    sun.color.set(dusk?0xffb06d:0xffe4bb);
-    sun.intensity=dusk?3.79:4.62;
-    scene.environmentIntensity=dusk?.47:.755;
-    skyFill=dusk?.79:.68;
-    scene.fog.color.set(dusk?0xc6997c:0xbdced7);
+    sun.color.set(night?0x97baff:dusk?0xffb06d:0xffe4bb);
+    sun.intensity=night?.29:dusk?3.79:4.62;
+    scene.environmentIntensity=night?.062:dusk?.47:.755;
+    skyFill=night?.14:dusk?.79:.68;
+    scene.fog.color.set(night?0x16203a:dusk?0xc6997c:0xbdced7);
     renderer.toneMappingExposure=outsideExposure=dusk?1.73:1.87;
   }
   setLight(false);

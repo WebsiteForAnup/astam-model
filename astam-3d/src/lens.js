@@ -105,7 +105,7 @@ export function lens(renderer){
   quad.frustumCulled=false;
   scene.add(quad);
   const projected=new T.Vector3();
-  return (world,view,golden,sun,mode)=>{
+  return (world,view,golden,sun,mode,night=false)=>{
     renderer.getDrawingBufferSize(size);
     if(target.width!==size.x||target.height!==size.y){
       target.setSize(size.x,size.y);
@@ -117,7 +117,7 @@ export function lens(renderer){
     projected.copy(view.position).addScaledVector(sun,600).project(view);
     uniforms.sunPixel.value.set(.5+.5*projected.x,.5+.5*projected.y);
     const edge=Math.max(Math.abs(projected.x),Math.abs(projected.y));
-    uniforms.scatter.value=mode==='walk'&&projected.z<1?(golden?.98:.56)*(1-T.MathUtils.smoothstep(edge,.88,1.35)):0;
+    uniforms.scatter.value=!night&&mode==='walk'&&projected.z<1?(golden?.98:.56)*(1-T.MathUtils.smoothstep(edge,.88,1.35)):0;
     renderer.setRenderTarget(target);
     renderer.render(world,view);
     renderer.setRenderTarget(null);

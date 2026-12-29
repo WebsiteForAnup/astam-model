@@ -10,6 +10,7 @@ import {GLTFLoader} from '../vendor/jsm/loaders/GLTFLoader.js';
 import {fittings} from '../src/fittings.js';
 import {forestSites} from '../src/trees.js';
 import {createGround} from '../src/terrain.js';
+import {roadsideLinks} from '../src/earth.js';
 import {playView} from '../src/play.js';
 import {inside,makeRoute,buildSite} from '../src/site.js';
 
@@ -66,7 +67,29 @@ for(const mesh of site.groups.concept.children.filter(m=>m.isInstancedMesh))asse
 console.log('Verified seven Blender models, per-vertex shading and distance culling.');
 const trees=forestSites(world,ground,site);
 console.log(trees.length,'trees,',site.trunks.length,'collision trunks around the resort');
-assert.equal(site.picks.length,25);
+assert.equal(site.picks.length,29);
+assert(!site.swing.group.visible);
+for(const earth of [true,false]){
+  site.setEarth(earth);
+  let px=0,pz=-29,py=site.level;
+  for(const f of world.zones.filter(f=>f.drop)){
+    const [w,s]=f.ring[0],[e,n]=f.ring[2];
+    for(let x=w;x<=e;x+=.25)for(let z=n;z<=s;z+=.25){
+      assert(inside(x,z,world.boundary.ring));
+      assert(ground.floor(x,z)<site.level-f.drop,'Terrain intersects '+f.name);
+    }
+    for(const [tx,tz] of [[f.stairs,pz],[f.stairs,n+1.06]]){
+      for(let i=1;i<=160;i++){
+        const x=px+(tx-px)*i/160,z=pz+(tz-pz)*i/160;
+        const h=site.walkFloor(x,z,py);
+        assert(!site.blocked(x,z,py)&&Math.abs(h-py)<.24,'Blocked hillside at '+[x,z,py,h]);
+        py=h;
+      }
+      px=tx;pz=tz;
+    }
+    assert.equal(py,site.level-f.drop);
+  }
+}
 assert.equal(site.villas.length,3);
 
 // Test the shipped lighting without requiring the optional C++ compiler.
@@ -122,10 +145,10 @@ assert.equal(site.villas.length,3);
 for(const start of [[-2.69,-15.48],[-13,-57],[-13,-75],[-21,-20],[-25,29.8],[-12.9,-13.8],[-6.8,83.8],[-35,13]]){
   assert(!site.blocked(...start),'Blocked place entrance '+start);
 }
-const check=(label,waypoints)=>{
+const check=(label,waypoints,model=site)=>{
   const errors=[];
   let distance=0,peak=0;
-  let y=site.walkFloor(...waypoints[0]);
+  let y=model.walkFloor(...waypoints[0]);
   for(let i=1;i<waypoints.length;i++){
     const [x,z]=waypoints[i-1],[u,v]=waypoints[i];
     const len=Math.hypot(x-u,z-v);
@@ -133,9 +156,9 @@ const check=(label,waypoints)=>{
     distance+=len;
     for(let j=0;j<=count;j++){
       const a=x+(u-x)*j/count,b=z+(v-z)*j/count;
-      const h=site.walkFloor(a,b,y);
+      const h=model.walkFloor(a,b,y);
       peak=Math.max(peak,Math.abs(h-y));
-      if(!Number.isFinite(h)||site.blocked(a,b,y)||Math.abs(h-y)>.24)errors.push([a,b,h-y].map(v=>+v.toFixed(2)));
+      if(!Number.isFinite(h)||model.blocked(a,b,y)||Math.abs(h-y)>.24)errors.push([a,b,h-y].map(v=>+v.toFixed(2)));
       y=h;
     }
   }
@@ -144,6 +167,50 @@ const check=(label,waypoints)=>{
 };
 console.log('Site',ground.base,site.level,site.picks.length,'selectable features');
 if(process.argv.includes('--print'))console.log(JSON.stringify(route.path));
+site.setEarth(true);
+check('Earth terraces guided route',route.path);
+assert(site.swing.group.visible);
+const swingCentre=site.swing.group.position;
+for(let i=-7;i<=7;i++)for(let j=-8;j<=8;j++){
+  const x=swingCentre.x+i*.4,z=swingCentre.z+j*.4;
+  assert(inside(x,z,world.boundary.ring));
+  assert(Math.abs(site.walkFloor(x,z)-swingCentre.y)<.001,'Swing pad not level at '+[x,z]);
+}
+assert(site.blocked(swingCentre.x,swingCentre.z));
+check('S2 east bypass',[[-35.82,-13],[-35.82,-7]]);
+for(const [i,offset] of [2.3,6.9,11.5].entries()){
+  const path=[];
+  for(let j=0;j<=30;j++){
+    const t=j/30,blend=t*t*(3-2*t);
+    path.push([-24-11.8*t,-30.354-.196*blend-offset*(1-.4*blend)]);
+  }
+  for(let j=1;j<=32;j++){
+    const a=j*Math.PI/64;
+    path.push([-35.8-offset*.6*Math.sin(a),-30.55-offset*.6*Math.cos(a)]);
+  }
+  for(let j=0;j<=49;j++){
+    const t=Math.min(1,j/12);
+    const z=-30.55+.5*j;
+    const bypass=i===0?Math.min(1,Math.max(0,(3.15-Math.abs(z+10))/1.5)):0;
+    path.push([-35.8-offset*(.6+.32*t*t*(3-2*t))+2.1*bypass,z]);
+  }
+  check('South terrace '+(i+1),path);
+  for(const [x,z] of path)assert(site.walkFloor(x,z)>ground.floor(x,z),'Expected raised southern lawn at '+[x,z]);
+}
+site.groups.concept.traverse(mesh=>{
+  if(!mesh.name.startsWith('Planted terrace '))return;
+  const {index,attributes:{position}}=mesh.geometry;
+  for(const i of new Set(index.array)){
+    const x=position.getX(i),z=position.getZ(i);
+    assert(inside(x,z,world.boundary.ring),'Terrace outside parcel '+[x,z]);
+  }
+});
+for(const link of roadsideLinks(world.zones.filter(f=>f.drop),world.access.drive)){
+  check('Terrace to main road',link);
+  const end=link.at(-1);
+  assert.equal(site.walkFloor(...end),ground.floor(...end));
+}
+site.setEarth(false);
 check('Guided route',route.path);
 const play=site.play,zone=world.zones.find(f=>f.id===3);
 const xz=([a,,c])=>[a,c];
@@ -262,9 +329,57 @@ for(const point of [...play.feet,[mid,start-.93],playView.target]){
   assert(!site.blocked(...point),'Hidden play area must be clear');
   assert.equal(site.walkFloor(...point),ground.floor(...point));
 }
+assert.equal(site.walkFloor(-16,-42),ground.floor(-16,-42));
 assert(!site.blocked(-12.66,-72.25),'Hidden concept cars cannot block walking');
 assert(!site.blocked(5,-19));
 assert.equal(site.walkFloor(5,-19),ground.floor(5,-19));
 scene.traverse(o=>{
   if(o.geometry)assert(o.geometry.attributes.position.array.every(Number.isFinite));
 });
+
+{
+  const alt={...world,fan:true,family:true,farm:true};
+  const guided=makeRoute(alt,ground);
+  const fanSite=buildSite(new T.Scene(),alt,ground,guided,mats,{direction:new T.Vector3()});
+  assert.equal(alt.tracks.length,4);
+  assert(fanSite.groups.tracks.visible);
+  for(const mesh of fanSite.groups.tracks.children){
+    const pos=mesh.geometry.attributes.position;
+    assert(pos.array.every(Number.isFinite));
+    for(let i=0;i<pos.count;i++)assert(inside(pos.getX(i),pos.getZ(i),world.boundary.ring),'Track outside parcel '+[pos.getX(i),pos.getZ(i)]);
+  }
+  for(const track of alt.tracks){
+    for(const p of track.path)assert(!fanSite.blocked(...p),'Blocked track '+p);
+  }
+  const fan=fanSite.play;
+  assert(fan.blocked(-22.256,-27.5),'Timber screen must stop the walker');
+  assert(fan.blocked(-28.606,-16.85),'Rear garden must stop the walker');
+  assert.equal(fan.parts.reduce((n,p)=>n+p.seats,0),68);
+  for(const part of fan.parts)for(const [x,z] of part.ring){
+    assert(inside(x,z,zone.ring));
+    assert(ground.floor(x,z)<=fan.base+part.h,part.name+' below grade');
+  }
+  let last;
+  for(let i=0;i<=680;i++){
+    const x=-25.606,z=-14.3-i*.02;
+    const h=fanSite.walkFloor(x,z);
+    assert(!fanSite.blocked(x,z,h)&&(!i||Math.abs(last-h)<.24),'Central aisle at '+[z,h,last]);
+    last=h;
+  }
+  const gallery=fan.parts.find(p=>p.kind==='Gallery').ring;
+  const rim=gallery.slice(141,282);
+  const span=Math.hypot(rim[0][0]-rim.at(-1)[0],rim[0][1]-rim.at(-1)[1]);
+  assert(Math.abs(span-20*Math.sin(70*Math.PI/180))<1e-6);
+  for(const side of [-1,1]){
+    const angle=side*63*Math.PI/180;
+    const aisle=r=>[-25.606+r*Math.sin(angle),-27.254+r*Math.cos(angle)];
+    check('Garden theatre side aisle '+side,[aisle(9.5),aisle(4.82)],fanSite);
+  }
+  fanSite.setEarth(true);
+  assert.equal(fanSite.swing.pivots.length,2);
+  fanSite.swing.update(1);
+  assert.notEqual(fanSite.swing.pivots[0].rotation.x,fanSite.swing.pivots[1].rotation.x);
+  assert(fanSite.blocked(-25.55,5));
+  check('S1 path east of garden',[[-22,1],[-22,11]],fanSite);
+  check('Amphitheatre guided route',guided.path,fanSite);
+}

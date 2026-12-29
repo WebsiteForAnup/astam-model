@@ -106,7 +106,7 @@ function poolDeck(b,m,ring,ground,level,planters,obstacles) {
     obstacles.push([15.12,z,.63]);
   }
   const post=(x,z)=>b.rod(m.bronze,[x,level,z],[x,level+1.02,z],.027);
-  for(const [a,c] of [[ring[0],ring[1]],[ring[1],ring[2]],[ring[2],ring[3]]]){
+  for(const [a,c] of [[ring[0],ring[1]],[ring[1],[-1,north]],[[1,north],ring[2]],[ring[2],ring[3]]]){
     const {at,length}=frame(a,c);
     const n=Math.ceil(length/2.05);
     for(let j=0;j<=n;j++){
@@ -171,26 +171,58 @@ function bathCourt(b,m,ground,planters){
     const level=Math.max(...rim.map(p=>ground.floor(...p)))+.12;
     stoneBase(b,m.stone,rim,ground.floor,level-.035);
     b.box(m.deck,x,level-.027,z,3.3,.1,6.86);
-    for(let i=0;i<26;i++){
-      const a=i*TAU/26;
-      b.box(m.timber,x+1.16*Math.sin(a),level+.44,z+1.16*Math.cos(a),.29,.86,.12,a);
+    const side=x<-25?1:-1;
+    // Sweep the flared stone shell and rolled lip around an ellipse.
+    const profile=[[.72,.37,.024],[.78,.42,.065],[.96,.545,.59],
+      [.958,.544,.625],[.94,.525,.64],[.89,.475,.64],[.875,.46,.62],[.84,.43,.51]];
+    const point=([rx,rz,h],a)=>[x+rx*Math.sin(a),level+h,z-1.2+rz*Math.cos(a)];
+    for(let i=0;i<64;i++){
+      const a=i*TAU/64,c=(i+1)*TAU/64;
+      for(let j=1;j<profile.length;j++){
+        const lo=profile[j-1],hi=profile[j];
+        b.face(m.tile,point(lo,a),point(lo,c),point(hi,c),point(hi,a));
+      }
+      b.face(m.bath,[x,level+.51,z-1.2],point(profile.at(-1),a),point(profile.at(-1),c));
     }
-    b.rod(m.bath,[x,level+.76,z],[x,level+.8,z],1.102,1.102,48);
-    for(let i=0;i<36;i++){
-      const a=i*TAU/36;
-      b.box(m.timber,x+1.158*Math.sin(a),level+.891,z+1.158*Math.cos(a),.208,.063,.158,a);
+    // Solid backing keeps privacy independent of planting and night lighting.
+    const panel=(dx,dz,w,d,h,base=0,yaw=0)=>
+      b.box(m.timber,x+dx,level+base+h/2,z+dz,w,h,d,yaw);
+    for(const edge of [-1,1]){
+      panel(edge*1.54,-.48,.12,5.6,2.65);
+      for(let k=0;k<35;k++)b.box(m.beam,x+edge*1.61,level+1.32,z-3.2+k*.16,.045,2.64,.055);
     }
-    for(const h of [.25,.71]) b.rod(m.bronze,[x,level+h-.017,z],[x,level+h+.017,z],1.235,1.235,40);
-    for(const side of [-1,1])b.rod(m.brass,[x+side*.39,level+.21,z+1.35],[x+side*.39,level+.92,z+1.35],.021);
-    for(let i=0;i<3;i++)b.box(m.timber,x,level+.16+i*.203,z+1.88-i*.197,.94,.078,.275);
-
-    for(let j=0;j<17;j++)b.box(m.beam,x-1.53+j*.19,level+1.08,z-3.28,.135,2.2,.11);
-    for(const i of [-1,1])planters.push([x+i,level,z-2.41,1.52]);
-    lantern(b,m,x+1.3,level,z+2.53,1.19);
+    // Closed sliding door on the porch, with overlapping jambs.
+    panel(-side*.51,2.2,2.1,.14,2.55);
+    panel(side*1.02,2.29,1.18,.1,2.55);
+    b.box(m.brass,x+side*.61,level+1.08,z+2.36,.04,.39,.055);
+    panel(0,-3.2,3.1,.12,.99);
+    panel(.69,-3.2,1.72,.12,2.65);
+    // Deep vertical fins aim the seated view toward the northwest ridge.
+    for(let k=0;k<=8;k++)panel(-1.35+k*.22,-2.84,.035,1.03,2.65,0,Math.PI/6);
+    panel(.97,-2.48,1.18,.12,2.65);
+    panel(-1.36,-2.48,.38,.12,2.65);
+    panel(0,-2.48,3.1,.12,.94);
+    panel(0,-2.55,3.1,1.56,.12,2.62);
+    for(let k=0;k<12;k++){
+      b.box(m.timber,x-.54,level+1.085+k*.144,z-2.84,1.9,.022,.9,0,.17);
+    }
+    // A narrow eave on the uphill side screens steep downward views.
+    panel(1.25,-.5,.65,5.55,.1,2.63);
+    const pipe=(dz,h)=>[x-.46,level+h,z-dz-.96];
+    for(const [a,h,c,k,r] of [[-2.98,.03,-2.98,2.31,.026],[-2.98,2.31,-2.15,2.31,.026],
+      [-2.15,2.31,-2.15,2.2,.024],[-2.98,1.1,-2.87,1.1,.072],
+      [-.55,.03,-.55,.81,.033],[-.55,.81,-.01,.81,.027],[-.01,.76,-.01,.81,.027]]){
+      b.rod(m.brass,pipe(a,h),pipe(c,k),r);
+    }
+    b.rod(m.brass,pipe(-2.15,2.17),pipe(-2.15,2.21),.205,.205,32);
+    for(const dz of [.36,1.26])b.box(m.stone,x+1.12,level+.22,z+dz,.43,.4,.16);
+    b.box(m.tile,x+1.12,level+.46,z+.81,.52,.09,1.32);
+    planters.push([x-side*1.15,level,z+2.85,1.35],[x+1.07,level,z-2,1.22]);
+    lantern(b,m,x-side*.56,level,z+2.78,.83);
   }
 }
 
-export function garden(group,feature,ground,m,center,level,planters,obstacles) {
+export function garden(group,feature,ground,m,center,level,planters,obstacles,farm=false) {
   const {ring,id}=feature;
   const [x,z]=center(ring),floor=ground.floor;
   const b=new Builder(group);
@@ -203,7 +235,7 @@ export function garden(group,feature,ground,m,center,level,planters,obstacles) {
     const rand=seededRandom(id+492);
     for(const side of [-1,1]){
       for(let j=0;j<4;j++){
-        const u=x+side*(east-west)*.294,v=north+(j+.5)*(south-north)/4,w=(east-west)*.289;
+        const u=x+side*(east-west)*.294+(farm&&feature.part===2&&side<0?.88:0),v=north+(j+.5)*(south-north)/4,w=(east-west)*.289-(farm&&feature.part===2&&side<0?1.76:0);
         // Level the planting soil while the stonework extends down to local grade.
         const edge=[[u-w/2,v-.61],[u+w/2,v-.61],[u+w/2,v+.61],[u-w/2,v+.61],[u-w/2,v-.61]];
         const y=Math.max(...edge.map(c=>floor(...c)))+.20;

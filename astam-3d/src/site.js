@@ -6,6 +6,9 @@ import {neighborhood} from './neighborhood.js';
 import {lodge} from './lodges.js';
 import {garden,deckHeight} from './gardens.js';
 import {playView,buildPlay,playBlocked} from './play.js';
+import {buildFan} from './fan.js';
+import {fieldTracks,drawFieldTracks,earthBanks,viewSwing,familySwing} from './earth.js';
+import {hillsideZones,hillside,hillsideFloor} from './hillside.js';
 import {makePool} from './water.js';
 
 export function center(ring) {
@@ -43,18 +46,19 @@ function furnishings(world,allowEntry=false){
     const [cx,cz]=center(f.ring);
     const [west,south]=f.ring[0],[east,north]=f.ring[2];
     if(f.id===2)for(const side of [-1,1])for(let j=0;j<4;j++){
-      blocks.push([cx+side*(east-west)*.294,north+(j+.5)*(south-north)/4,(east-west)*.145+.14,.83]);
+      blocks.push([cx+side*(east-west)*.294+(world.farm&&f.part===2&&side<0?.88:0),north+(j+.5)*(south-north)/4,(east-west)*.145+.14-(world.farm&&f.part===2&&side<0?.88:0),.83]);
     }
     if(!allowEntry&&(f.id===6||f.id===7))blocks.push([cx,cz,(east-west)*.5+.99,(south-north)*.5+.99]);
   }
-  return (x,z)=>playBlocked(x,z)||blocks.some(([a,b,s,t])=>Math.abs(x-a)<s&&Math.abs(z-b)<t);
+  return (x,z)=>(!world.fan&&playBlocked(x,z))||blocks.some(([a,b,s,t])=>Math.abs(x-a)<s&&Math.abs(z-b)<t);
 }
 
 export function makeRoute(world, ground) {
   const bounds = world.boundary.ring;
+  if(!world.zones.some(f=>f.drop))world.zones.push(...hillsideZones(world.zones.find(f=>f.id===4&&f.part===1)));
   const furnished=furnishings(world);
   const blocker = (x,z) => furnished(x,z) || world.buildings.some(f=>inside(x,z,f.ring))
-    || world.zones.some(f=>[4,6,7].includes(f.id) && inside(x,z,f.ring));
+    || world.zones.some(f=>(f.drop||(world.fan&&f.id===3)||[4,6,7].includes(f.id)) && inside(x,z,f.ring));
   const legal=(x,z)=>inside(x,z,bounds)&&!blocker(x,z);
   const step=2,x0=Math.floor(Math.min(...bounds.map(p=>p[0]))),z0=Math.floor(Math.min(...bounds.map(p=>p[1])));
   const width=Math.ceil((Math.max(...bounds.map(p=>p[0]))-x0)/step)+1;
@@ -162,6 +166,10 @@ export function buildSite(scene, world, ground, route, m, lighting) {
   arrivalBay(groups.concept,world,ground,m);
   const terrace=world.zones.find(f=>f.id===4&&f.part===1);
   const level=Math.max(...terrace.ring.map(p=>ground.floor(...p)))+.18;
+  const levels=world.zones.filter(f=>f.drop);
+  if(world.farm)levels[2].name='Lower terrace · Farm access';
+  const stone=[],earth=[],stoneBlocks=[],earthBlocks=[];
+  let natural=false;
   let pool,play;
 
   function register(g,f,kind,point){
@@ -176,23 +184,48 @@ export function buildSite(scene, world, ground, route, m, lighting) {
   for(const f of world.zones){
     const g=new T.Group();
     let anchor;
-    if(f.id===6||f.id===7){
+    if(f.drop){
+      const next=levels[levels.indexOf(f)+1],wall=new T.Group(),bank=new T.Group();
+      stone.push(wall);earth.push(bank);
+      g.add(wall,bank);
+      anchor=hillside(wall,f,ground,m,level,stoneBlocks,next,false,world.farm);
+      hillside(bank,f,ground,m,level,earthBlocks,next,true,world.farm);
+    }else if(f.id===6||f.id===7){
       anchor=lodge(g,f,ground,m,center,rooms,true);
     }else if(f.id===3){
-      play=buildPlay(g,ground,m,planters);
+      play=world.fan?buildFan(g,f,ground,m,planters,inside):buildPlay(g,ground,m,planters);
       anchor=play.anchor;
     }else if(f.id===4&&f.part===2){
       pool=makePool(g,f,level,lighting);
       const [x,z]=center(f.ring);
       anchor=[x,level+.1,z];
     }else{
-      anchor=garden(g,f,ground,m,center,level,planters,obstacles);
+      anchor=garden(g,f,ground,m,center,level,planters,obstacles,world.farm);
     }
     register(g,f,'Concept',anchor);
   }
 
+  const naturalFloor=earthBanks(levels,level,ground,m,earth,world.access.drive,world.family);
+  if(world.farm){
+    world.tracks=fieldTracks();
+    groups.tracks=new T.Group();
+    groups.concept.add(groups.tracks);
+    drawFieldTracks(groups.tracks,world.tracks,ground,naturalFloor,m);
+    earth.push(groups.tracks);
+  }
+  const swing=world.family?familySwing(m,ground):viewSwing(m,level);
+  register(swing.group,swing.feature,'Concept',swing.anchor);
+  if(!world.family)earth.push(swing.group);
+  function setEarth(on){
+    natural=on;
+    for(const group of [...stone,...earth]){
+      group.visible=earth.includes(group)===on;
+      group.traverse(obj=>obj.layers.set(group.visible?0:1));
+    }
+  }
+  setEarth(!!world.farm);
   const paths=[
-    playView.spur,
+    world.fan?[[-25.606,-14.42],[-25,-12],[-25,-8]]:playView.spur,
     [[-13,-51],[-4,-52],[7,-48],[17,-47]],
     [[-16,-16],[-12,-10],[-7,-9],[1,-10],[8,-12.9]],
     [[-7,-9],[-9,1],[-11,8],[-12,18],[-12,26],[-17,35]],
@@ -228,9 +261,10 @@ export function buildSite(scene, world, ground, route, m, lighting) {
     if(trunks.some(([a,b,r])=>(a-x)**2+(b-z)**2<r*r))return true;
     if(village.blocked(x,z)||rooms.some(r=>enabled(r)&&r.blocked(x,z,y)))return true;
     if(!groups.concept.visible)return false;
-    if(furnished(x,z)||villas.some(v=>v.blocked(x,z)))return true;
+    if(((natural||world.family)&&swing.blocked(x,z))||play.blocked?.(x,z)||furnished(x,z)||villas.some(v=>v.blocked(x,z)))return true;
     if(world.zones.some(f=>f.id===4&&f.part===2&&inside(x,z,f.ring)))return true;
-    if(x>-4.7&&x<16.5&&z>-30.45&&z<-14.48&&(z<-30.04||x<-4.33||x>16.11))return true;
+    if(x>-4.7&&x<16.5&&z>-30.45&&z<-14.48&&((z<-30.04&&Math.abs(x)>.85)||x<-4.33||x>16.11))return true;
+    if((natural?earthBlocks:stoneBlocks).some(([a,b,r])=>(a-x)**2+(b-z)**2<r*r))return true;
     return obstacles.some(([a,b,r])=>(a-x)**2+(b-z)**2<r*r);
   };
   function walkFloor(x,z,previous) {
@@ -239,12 +273,16 @@ export function buildSite(scene, world, ground, route, m, lighting) {
       if(y!==null)return y;
     }
     if(!groups.concept.visible)return ground.floor(x,z);
+    if(world.family){
+      const pad=swing.floor(x,z);
+      if(pad!==null)return pad;
+    }
     for(const villa of villas){
       const y=villa.floor(x,z);
       if(y!==null)return y;
     }
-    return play.floor(x,z)??deckHeight(x,z,level,ground.floor);
+    return (natural?naturalFloor(x,z):hillsideFloor(levels,x,z,level))??play.floor(x,z)??deckHeight(x,z,level,ground.floor);
   }
   const trails=[route.path,...paths].flatMap(path=>resample(path,1));
-  return {groups,picks,pool,play,planters,trunks,villas,trails,walkFloor,blocked,level,rooms,roomAt,neighborhood:village};
+  return {groups,picks,setEarth,swing,pool,play,planters,trunks,villas,trails,walkFloor,blocked,level,rooms,roomAt,neighborhood:village};
 }

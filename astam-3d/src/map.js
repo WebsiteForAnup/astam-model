@@ -60,6 +60,9 @@ export function mapDisplay(world,ground,groups,route,rooms,estimates) {
       trace(route.path,'#2d241d82',null,6);
       trace(route.path,'#f3c87c',null,3.1);
     }
+    if(groups.concept.visible&&groups.tracks?.visible)for(const {path} of world.tracks){
+      trace(path,'#362311',null,6);trace(path,'#ff9855',null,3);
+    }
     for(const r of rooms){
       if(!groups[r.proposed?'concept':'existing'].visible)continue;
       const [a,c]=r.entry;

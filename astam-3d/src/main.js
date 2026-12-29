@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import {loadWorld,createGround,lightWorld} from './terrain.js';
 import {center,buildSite,makeRoute,inside} from './site.js';
+import {installLighting} from './exterior.js';
+import {fanView} from './fan.js';
 import {playView} from './play.js';
 import {loadRealHiker} from './hiker.js';
 import {createSky} from './sky.js';
@@ -52,7 +54,7 @@ function info(world){
     <p><a href="${world.fields.url}" target="_blank" rel="noopener">NepalDTM v2.1</a> by Achyut Paudel, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. The parcel includes ${world.fields.sourceCells} stereo-derived cell centres at 8 m spacing. Their expected vertical errors range from ${world.fields.expectedErrorM[0]} to ${world.fields.expectedErrorM[2]} m. Heights reference EGM2008.</p>
     <p>The 0.5 m display mesh adds estimated terrace banks, building pads and driveway grading. The field layout was interpreted from the supplied aerial and checked against <a href="https://www.google.com/maps/@28.29413,83.90757,307m/data=!3m1!1e3" target="_blank" rel="noopener">Google Maps</a>. The wider landscape uses Copernicus GLO-30. Survey the banks and road before setting construction levels.</p>
     <p>We restored the <a href="https://www.openstreetmap.org/way/232100620" target="_blank" rel="noopener">mapped track</a> through the site and adjusted its centreline near the buildings. Part of the lane lies outside the parcel. The drop-off, parking layout and access spur are proposals. Confirm access and turning clearances on site.</p>
-    <p>The parcel and footprints come from the supplied GIS layers. Exterior finishes, rooms, furniture, planting and paths are illustrative. The swing sits on a single terrace inside the proposed play area. Its exact position is a design choice.</p>
+    <p>The parcel and footprints come from the supplied GIS layers. Exterior finishes, rooms, furniture, planting and paths are illustrative. The amphitheatre and playground are alternative concepts for proposal 3. The parcel plan shows the original GIS proposal.</p>
     <p>The surrounding 1.5 km square uses ${world.neighborhood.buildings.length} building outlines and nearby road and trail alignments from <a href="https://www.openstreetmap.org/#map=17/28.29370/83.90727" target="_blank" rel="noopener">OpenStreetMap</a>. Heights, roof forms, finishes and road widths are estimates. The latest building outline edit in this extract was in February 2022. The map may omit recent changes.</p>
     <p>The separate satellite layer adds ${world.neighborhood.satellite.buildings.length} likely structures from <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Microsoft Global ML Building Footprints</a>. Nearby overlaps were removed. Image dates are unknown and some estimates may be incorrect.</p>
     <p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · ODbL · Microsoft CDLA Permissive 2.0 · <a id="map-data" download="astam-neighborhood.json">Map data</a></p>
@@ -120,10 +122,18 @@ async function launch(){
   ]);
   art.fittings=fittings(details,art.images);
   const ground=createGround(scene,world.grids,art),lighting=lightWorld(scene,sky,renderer);
+  world.fan=new URLSearchParams(location.search).get('design')==='fan';
+  const options=new URLSearchParams(location.search);
+  world.family=options.get('swing')==='family';
+  world.farm=options.get('access')==='farm';
+  if(world.fan)world.zones.find(f=>f.id===3).name='Mountain amphitheatre';
+  const view3=world.fan?fanView:playView;
   const route=makeRoute(world,ground);
   const site=buildSite(scene,world,ground,route,art,lighting);
   const {groups,picks}=site;
   art.fittings.assemble(groups);
+  const exterior=installLighting(site,world,art,ground);
+  exterior(false);
   const villas=world.zones.filter(f=>f.id===6).map((f,i)=>{
     const v=site.villas[i];
     return {feature:f,base:v.level,proposed:true,name:'Mini villa '+(i+1),floors:1,names:['Villa '+(i+1)],levelAt:()=>0,
@@ -169,8 +179,8 @@ async function launch(){
       }else if(lit[i]){
         const pt=lit[i].point;
         lamp.position.copy(pt);
-        lamp.distance=3.78;
-        lamp.intensity=(golden?3.05:.94)*(1-T.MathUtils.smoothstep(pt.distanceTo(actor),4,10))*fade(lit,i,p=>p.point.distanceToSquared(actor));
+        lamp.distance=night&&lit[i].fixture?.height>2?8:3.78;
+        lamp.intensity=(night?(lamp.distance===8?17:4.2):golden?3.05:.94)*(1-T.MathUtils.smoothstep(pt.distanceTo(actor),4,10))*fade(lit,i,p=>p.point.distanceToSquared(actor));
       }
     }
   }
@@ -202,7 +212,7 @@ async function launch(){
   const actor=new T.Vector3(),target=new T.Vector3(),worldPos=new T.Vector3();
   const compact=()=>canvas.clientWidth<620;
   const rows=new Map();
-  let mode='walk',firstPerson=false,selected=null,drag=null,touring=false,nextNode=1,golden=false;
+  let mode='walk',firstPerson=false,selected=null,drag=null,touring=false,nextNode=1,golden=false,night=false;
   let yaw=.25,pitch=.89,distance=211,heading=Math.PI-.306,velocity=0,orbitOffset=0,walkPitch=.102,followDistance=3.86;
   let lastMap=0,hintTimer,photo=false;
   function at(x,z){
@@ -256,7 +266,7 @@ async function launch(){
   function instructions(){
     const controls=byId('controls');
     controls.innerHTML=mode==='walk'
-      ? '<span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Jog</span><span>Drag to look</span>'
+      ? '<span><kbd>W A S D</kbd> '+(running?'Run':'Walk')+'</span><span><kbd>Shift</kbd> Run</span><span>Drag to look</span>'
       : '<span>Drag to orbit</span><span>Scroll to zoom</span><span>Click to inspect</span>';
     controls.classList.remove('dim');
     clearTimeout(hintTimer);
@@ -275,6 +285,7 @@ async function launch(){
   }
   function showMode(next){
     study.open('');
+    if(next!=='walk')setRunning(false);
     mode=next;
     byId('site-links').hidden=mode!=='site';
     app.dataset.mode=mode;
@@ -319,10 +330,25 @@ async function launch(){
       : `${f.type} · Area field ${format.format(f.area)}`;
     const [px,pz]=center(f.ring);
     byId('feature-detail').textContent+=' · Ground ≈ '+Math.round(ground.elevation(px,pz)).toLocaleString('en')+' m';
+    if(world.fan&&f.status&&f.id===3)byId('feature-detail').textContent='140° garden theatre · 68 seats · 7 m curved stage';
+    if(f===site.swing.feature)byId('feature-detail').textContent=world.family?'Garden · Two swings, parent bench and balance logs':'Upper terrace · Two-person swing · 5.6 × 6.4 m pad';
+    if(f.drop)byId('feature-detail').textContent=byId('earth').checked?'South extension · '+f.drop+' m below pool at the stairs':'Concept · '+f.spanE+' × '+f.spanN+' m estimated · '+f.drop+' m below pool';
     if(!concept&&world.fields.crossings[f.name])byId('feature-detail').textContent+=' · Crosses supplied boundary';
     byId('scene-label').textContent=room?roomName(room):f.name;
   }
+  const runButton=byId('run');
+  let running=false;
+  function setRunning(on){
+    running=on;
+    byId('pace').textContent=on?'Run':'Walk';
+    modeButtons.find(b=>b.dataset.mode==='walk').title=on?'Switch to walking':'Click again to run';
+    runButton.textContent=on?'Walk':'Run';
+    runButton.title=on?'Return to walking':'Run during the guided walk';
+  }
+  runButton.onclick=()=>setRunning(!running);
   function stopTour(){
+    runButton.hidden=true;
+    if(touring)setRunning(false);
     touring=false;
     byId('tour').querySelector('span').textContent='Guided walk';
     byId('tour').querySelector('use').setAttribute('href','#tour-icon');
@@ -335,6 +361,9 @@ async function launch(){
     at(...route.path[0]);
     heading=Math.atan2(route.path[1][0]-actor.x,route.path[1][1]-actor.z);
     orbitOffset=0;nextNode=1;touring=true;
+    runButton.hidden=false;
+    setRunning(running);
+    runButton.title='Run during the guided walk (hold Shift)';
     byId('tour').querySelector('span').textContent='Stop walk';
     byId('tour').querySelector('use').setAttribute('href','#stop');
     byId('tour').setAttribute('aria-label','Stop guided walk');
@@ -349,6 +378,11 @@ async function launch(){
     if(room){
       at(...(enter?room.arrival:room.entry));
       heading=room.heading;
+    }else if(f===site.swing.feature){
+      setEarth(true);at(x+1.7,z+2.45);heading=Math.atan2(-1.7,-2.45);
+    }else if(f.drop){
+      at(f.stairs,f.ring[2][1]+1.06);
+      heading=-1.4;
     }else if(f.status&&f.id===4){
       at(...walkerStart);
       heading=Math.PI-.306;
@@ -356,11 +390,11 @@ async function launch(){
       at(-35,13);
       heading=Math.PI;
     }else if(f.status){
-      const spot={1:[-13,-57],2:[-13,-75],3:playView.position,5:[-25,29.8],7:[-12.9,-13.8],8:[-6.8,83.8]}[f.id];
+      const spot={1:[-13,-57],2:[-13,-75],3:view3.position,5:[-25,29.8],7:[-12.9,-13.8],8:[-6.8,83.8]}[f.id];
       at(...spot);
-      const [toX,toZ]=f.id===3?playView.target:[f.id===5?-29.35:x,z];
+      const [toX,toZ]=f.id===3?view3.target:[f.id===5?-29.35:x,z];
       heading=Math.atan2(toX-actor.x,toZ-actor.z);
-      if(f.id===3)heading+=compact()?.212:.175;
+      if(f.id===3&&!world.fan)heading+=compact()?.212:.175;
     }else{
       const view=route.nearest([x,z+Math.max(6,Math.sqrt(f.area)*.85)]);
       at(view.x,view.z);
@@ -380,6 +414,7 @@ async function launch(){
   }
   function placeButton(list,feature,title,detail){
     const button=document.createElement('button');
+    button.dataset.kind=list==='buildings-list'?(feature.status?'Proposed':'Mapped'):[1,4,7,23].includes(feature.id)?'Access & amenities':[3,22,24,25].includes(feature.id)?'Recreation':'Landscape & stays';
     button.textContent=title;
     button.setAttribute('aria-label',title);
     if(detail){
@@ -391,6 +426,7 @@ async function launch(){
       const layer=feature.status?'concept':'existing';
       groups[layer].visible=byId(layer).checked=true;
       const place=picks.find(p=>p.userData.feature===feature);
+      if(feature===site.swing.feature&&mode!=='walk'){swingView();return;}
       if(mode==='walk')visit(place);
       else{
         showMode('site');select(place);
@@ -405,20 +441,94 @@ async function launch(){
   for(const r of [...rooms].sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id))){
     placeButton('buildings-list',r.feature,roomName(r),r.floors>1?r.floors+' floors':r.proposed?'Proposed':'');
   }
+  placeButton('stops',site.swing.feature,site.swing.feature.name,world.family?'Garden':'Upper terrace');
   const seen=new Set();
   for(const zone of world.zones){
     if(!seen.has(zone.id))placeButton('stops',zone,zone.name);
     seen.add(zone.id);
   }
-  function destinationTab(buildings){
-    byId('buildings-list').hidden=!buildings;
-    byId('stops').hidden=buildings;
-    byId('buildings-tab').setAttribute('aria-pressed',String(buildings));
-    byId('proposals-tab').setAttribute('aria-pressed',String(!buildings));
+  const search=byId('place-search'),kind=byId('place-kind');
+  const lists={views:byId('view-list'),buildings:byId('buildings-list'),proposals:byId('stops')};
+  let tab='views';
+  function alternatives(title,choices){
+    const section=document.createElement('section'),heading=document.createElement('h3');
+    heading.textContent=title;
+    section.append(heading);
+    for(const [label,hash,params,active] of choices){
+      const a=document.createElement('a'),query=new URLSearchParams(location.search);
+      for(const [key,value] of Object.entries(params))query.set(key,value);
+      a.href='?'+query+'#'+hash;
+      a.textContent=label;a.dataset.kind=title;
+      if(active)a.setAttribute('aria-current','true');
+      a.onclick=e=>{
+        if(e.ctrlKey||e.metaKey||e.shiftKey)return;
+        e.preventDefault();
+        const url=new URL(a.href);
+        if(url.search!==location.search){location.href=url.href;return;}
+        if(location.hash===url.hash)openView();else location.hash=url.hash;
+      };
+      section.append(a);
+    }
+    lists.views.append(section);
+  }
+  alternatives('Performance & play',[
+    ['Garden theatre','amphitheatre',{design:'fan'},world.fan],
+    ['Nature play','play',{design:'play'},!world.fan]
+  ]);
+  alternatives('Swing locations',[
+    ['S2 · Mountain','swing',{swing:'view'},!world.family],
+    ['S1 · Family','swing',{swing:'family'},world.family]
+  ]);
+  alternatives('Pool terraces',[
+    ['Earth banks','earth',{},false],['Stone walls','hillside',{access:'events'},false]
+  ]);
+  alternatives('Lower terrace',[
+    ['Event lawn','earth',{access:'events'},!world.farm],['Tractor tracks','farm',{access:'farm'},world.farm]
+  ]);
+  alternatives('Site views',[
+    ['Night lighting','night',{},false],['Pool deck','pool',{},false]
+  ]);
+  if(world.farm){
+    for(const [i,track] of world.tracks.entries()){
+      const button=document.createElement('button');
+      button.dataset.kind='Field access';
+      button.textContent=(i?'F'+i:'T')+' · '+track.name;
+      button.onclick=()=>{
+        showMode('site');groups.concept.visible=byId('concept').checked=true;setEarth(true);
+        const [x,z]=track.path.at(-1);
+        target.set(x,site.walkFloor(x,z),z);
+        yaw=-.55;pitch=1.12;distance=compact()?48:34;cameraFrame(0);
+      };
+      lists.proposals.append(button);
+    }
+  }
+  function filterPlaces(){
+    const q=search.value.trim().toLowerCase();
+    let count=0;
+    for(const item of lists[tab].querySelectorAll('[data-kind]')){
+      const text=(item.dataset.kind+' '+item.textContent).toLowerCase();
+      item.hidden=!!((kind.value&&kind.value!==item.dataset.kind)||!text.includes(q));
+      if(!item.hidden)count++;
+    }
+    for(const section of lists.views.children)section.hidden=!section.querySelector('a:not([hidden])');
+    byId('no-places').hidden=count>0;
+    byId('studies').hidden=tab!=='views'||!!kind.value||!!q;
+  }
+  function destinationTab(name){
+    tab=name;
+    for(const [key,list] of Object.entries(lists)){
+      list.hidden=key!==tab;
+      byId(key+'-tab').setAttribute('aria-pressed',String(key===tab));
+    }
+    search.value='';
+    const values=new Set([...lists[tab].querySelectorAll('[data-kind]')].map(el=>el.dataset.kind));
+    kind.replaceChildren(new Option('All categories',''),...[...values].map(v=>new Option(v,v)));
+    filterPlaces();
     byId('site-panel').scrollTop=0;
   }
-  byId('buildings-tab').onclick=()=>destinationTab(true);
-  byId('proposals-tab').onclick=()=>destinationTab(false);
+  search.oninput=kind.onchange=filterPlaces;
+  for(const name of Object.keys(lists))byId(name+'-tab').onclick=()=>destinationTab(name);
+  destinationTab('views');
   byId('village-view').onclick=()=>{
     showMode('site');
     byId('neighborhood').checked=groups.neighborhood.visible=true;
@@ -503,7 +613,23 @@ async function launch(){
   byId('pov').onclick=changePerspective;
   byId('photo').onclick=()=>{photo=true;};
   byId('map-switch').onclick=()=>showMode(mode==='walk'?'site':'walk');
-  for(const button of modeButtons)button.onclick=()=>showMode(button.dataset.mode);
+  for(const button of modeButtons)button.onclick=()=>{
+    if(mode==='walk'&&button.dataset.mode==='walk'){setRunning(!running);instructions();}
+    else showMode(button.dataset.mode);
+  };
+  function setEarth(on){
+    if(!on&&selected===site.swing.group)select(null);
+    byId('earth').checked=on;
+    site.setEarth(on);
+    if(mode==='walk'&&site.blocked(actor.x,actor.z,actor.y))at(0,-29);
+    actor.y=site.walkFloor(actor.x,actor.z,actor.y);
+  }
+  byId('earth').onchange=e=>{
+    groups.concept.visible=byId('concept').checked=true;
+    setEarth(e.target.checked);
+    study.planState(true);
+    if(selected?.userData.feature.drop)select(selected);
+  };
   for(const name of ['existing','concept','trail','neighborhood']){
     byId(name).onchange=e=>{
       groups[name].visible=e.target.checked;
@@ -521,18 +647,22 @@ async function launch(){
     site.neighborhood.estimates.visible=e.target.checked;
     if(site.neighborhood.blocked(actor.x,actor.z))at(...walkerStart);
   };
-  byId('light').onclick=e=>{
-    golden=!golden;
-    lighting.setLight(golden);
+  function setTime(phase){
+    night=phase===2;
+    golden=phase!==0;
+    lighting.setLight(golden,night);
+    exterior(night);
     art.villageGlass.emissiveIntensity=golden?.62:0;
     ground.paths.warmth.value=Number(golden);
-    const button=e.currentTarget;
+    const button=byId('light');
     button.setAttribute('aria-pressed',String(golden));
-    const label=golden?'Daylight':'Golden hour';
+    const label=night?'Daylight':golden?'Night lighting':'Golden hour';
     button.title=label;
     button.setAttribute('aria-label',label);
-    button.querySelector('use').setAttribute('href',golden?'#sunset':'#sun');
+    button.querySelector('use').setAttribute('href',night?'#moon':golden?'#sunset':'#sun');
   };
+
+  byId('light').onclick=()=>setTime(night?0:golden?2:1);
 
   function move(key){
     if(key!=='shift'&&touring)stopTour();
@@ -541,6 +671,7 @@ async function launch(){
   }
   addEventListener('keydown',e=>{
     const key=arrowKeys[e.key]??e.key.toLowerCase();
+    if(e.target.matches?.('input,select')&&key!=='escape')return;
     if(e.ctrlKey||e.metaKey||e.altKey||byId('plan-view').open)return;
     if(key==='escape'){
       if(app.classList.contains('clean'))clean();
@@ -611,7 +742,7 @@ async function launch(){
       const p=route.path[nextNode];
       if(p){
         const dx=p[0]-actor.x,dz=p[1]-actor.z;
-        const step=1.77*dt,d=Math.hypot(dx,dz);
+        const pace=running||keys.has('shift')?3.9:1.77,step=pace*dt,d=Math.hypot(dx,dz);
         if(d<=step){actor.x=p[0];actor.z=p[1];nextNode++;}
         else{actor.x+=dx/d*step;actor.z+=dz/d*step;}
         const ahead=route.path[nextNode]??p;
@@ -619,14 +750,14 @@ async function launch(){
         const delta=Math.atan2(Math.sin(a-heading),Math.cos(a-heading));
         heading+=delta*Math.min(1,dt*6);
         actor.y=site.walkFloor(actor.x,actor.z,actor.y);
-        return 1.77;
+        return Math.min(d,step)/Math.max(dt,1e-6);
       }
       stopTour();
     }
     heading+=((keys.has('a')?1:0)-(keys.has('d')?1:0))*dt*1.88;
     if(keys.has('a')||keys.has('d'))orbitOffset=T.MathUtils.damp(orbitOffset,0,4,dt);
     const drive=(keys.has('w')?1:0)-(keys.has('s')?1:0);
-    velocity=T.MathUtils.damp(velocity,drive*(keys.has('shift')?3.9:1.73),9,dt);
+    velocity=T.MathUtils.damp(velocity,drive*(running||keys.has('shift')?3.9:1.73),9,dt);
     if(Math.abs(velocity)<.001)return 0;
     const dx=Math.sin(heading)*velocity*dt,dz=Math.cos(heading)*velocity*dt;
     const grid=ground.walkGrid;
@@ -706,14 +837,43 @@ async function launch(){
   }
   addEventListener('resize',resize);
   showMode('walk');cameraFrame(0);
+  function swingView(){
+    groups.concept.visible=byId('concept').checked=true;
+    showMode('site');setEarth(true);
+    target.copy(site.swing.group.userData.anchor);
+    yaw=world.family?-.59:-2.7;pitch=world.family?.55:.27;distance=world.family?(compact()?17:12):(compact()?12:8.6);cameraFrame(0);
+  }
   function openView(){
     const hash=location.hash;
-    if(hash==='#terraces'||hash==='#parking'){
+    if(hash==='#farm'&&world.farm){
+      groups.concept.visible=byId('concept').checked=true;
+      showMode('site');setEarth(true);target.set(-28,site.level-5,-11);
+      pitch=1.36;yaw=-1.1;distance=compact()?113:99;cameraFrame(0);
+    }else if(hash==='#swing'){swingView();}
+    else if(hash==='#night'){
+      setTime(2);showMode('site');
+      target.set(-4,site.level-2,-6);pitch=1.24;yaw=.08;distance=compact()?213:159;cameraFrame(0);
+    }else if(world.fan&&hash==='#amphitheatre'){
+      setEarth(true);
+      groups.concept.visible=byId('concept').checked=true;
+      showMode('site');select(null);
+      target.set(-25.606,site.play.base+.85,-22);yaw=.08;pitch=.85;distance=compact()?33:25;cameraFrame(0);
+    }else if(hash==='#hillside'||hash==='#earth'){
+      setEarth(hash==='#earth');
+      groups.concept.visible=byId('concept').checked=true;
+      showMode('site');select(hash==='#earth'?null:picks.find(p=>p.userData.feature.id===22));
+      if(hash==='#earth'){
+        target.set(-19,site.level-4,-25);yaw=-1.94;pitch=.98;distance=compact()?110:85;
+      }else{
+        target.set(-9,site.level-2.5,-35);yaw=-.48;pitch=.86;distance=compact()?58:40;
+      }
+      cameraFrame(0);
+    }else if(hash==='#terraces'||hash==='#parking'){
       const name=hash==='#terraces'?'fields':'road';
       if(study.current!==name)studyView(name);
-    }else if(['#pool','#play','#round','#villa','#cottage','#suite','#lobby'].includes(hash)){
+    }else if(['#bath','#pool','#play','#round','#villa','#cottage','#suite','#lobby'].includes(hash)){
       const enter=hash==='#suite'||hash==='#lobby';
-      const f=hash==='#pool'?world.zones.find(f=>f.id===4):hash==='#play'?world.zones.find(f=>f.id===3):
+      const f=hash==='#bath'?world.zones.find(f=>f.id===5):hash==='#pool'?world.zones.find(f=>f.id===4):hash==='#play'?world.zones.find(f=>f.id===3):
         (hash==='#villa'||hash==='#suite')?villas[0].feature:
         world.buildings.find(f=>f.id===(hash==='#cottage'?9:13));
       groups[f.status?'concept':'existing'].visible=byId(f.status?'concept':'existing').checked=true;
@@ -727,6 +887,7 @@ async function launch(){
     }else if(hash==='#site')showMode('site');
     else if(hash==='#walk')showMode('walk');
   }
+  if(world.farm){setEarth(true);byId('earth').disabled=true;}
   openView();
   addEventListener('hashchange',openView);
   let previous=performance.now(),elapsed=0;
@@ -742,10 +903,14 @@ async function launch(){
       mapFrame(actor,mode,heading+orbitOffset,selected,currentRoom(),doorTarget()?.room);
       updateDoor();lastMap=time;
     }
+    byId('farm-key').hidden=!(groups.tracks?.visible&&groups.concept.visible&&mode==='site'&&!app.classList.contains('clean'));
     lighting.update(actor,mode,!!currentRoom(true),dt);
     birds(elapsed,mode);
     visitTerrace(dt,elapsed,mode,actor);
-    if(groups.concept.visible&&mode!=='region')site.play.update(elapsed);
+    if(groups.concept.visible&&mode!=='region'){
+      site.play.update(elapsed);
+      if(site.swing.group.visible)site.swing.update(elapsed);
+    }
     art.fittings.update(camera.position,golden);
     localLights();
     ground.paths.visible.value=Number(groups.trail.visible);
@@ -755,7 +920,7 @@ async function launch(){
     canopy(elapsed,camera,mode);
     updateField(renderer,camera,currentRoom(),actor,elapsed,golden);
     site.pool.render(renderer,scene,camera,elapsed,golden,mode);
-    render(scene,camera,golden,lighting.direction,mode);
+    render(scene,camera,golden,lighting.direction,mode,night);
     if(photo){
       photo=false;
       const view=mode;

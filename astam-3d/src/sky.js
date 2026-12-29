@@ -114,15 +114,17 @@ export async function createSky(T, scene, renderer, asset) {
   const pmrem = new T.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   const environments = new Map();
-  function update(dusk) {
+  function update(dusk,night=false) {
     const sky = dusk ? duskSky : day;
     material.uniforms.blend.value = Number(dusk);
-    material.uniforms.exposure.value = dusk ? .325 : 1.06;
+    material.uniforms.exposure.value = night ? .029 : dusk ? .325 : 1.06;
     // The ray-traced daylight pass uses this same late-afternoon direction.
     const [sx,sz]=dusk?SUN_BEARING.dusk:SUN_BEARING.day;
     sunDir.set(sx,dusk?.225:.56,sz).normalize();
     sunColor.copy(sky.color);
+    if(night)sunColor.set(0);
     fogColor.copy(sky.horizon).lerp(new T.Color(dusk ? 0xf6c0a0 : 0xc1d9e7),.46);
+    if(night)fogColor.set(0x263859);
     if (!environments.has(sky)) environments.set(sky, pmrem.fromEquirectangular(sky.texture));
     scene.environment = environments.get(sky).texture;
   }
